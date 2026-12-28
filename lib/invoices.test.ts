@@ -159,6 +159,50 @@ describe("getAllInvoices", () => {
   });
 });
 
+describe("getAllInvoices — paging and search", () => {
+  it("returns 20 rows per page in order, with no overlap and the full count", async () => {
+    for (let n = 1; n <= 45; n++) {
+      await createTestInvoice(`26AUG_SST_${String(n).padStart(4, "0")}`, new Date("2026-08-01"));
+    }
+    const expected = Array.from(
+      { length: 45 },
+      (_, i) => `26AUG_SST_${String(45 - i).padStart(4, "0")}`
+    );
+
+    const pages = [await getAllInvoices(1), await getAllInvoices(2), await getAllInvoices(3)];
+
+    expect(pages.map((p) => p.invoices.length)).toEqual([20, 20, 5]);
+    expect(pages.flatMap((p) => p.invoices.map((i) => i.invoiceNo))).toEqual(expected);
+    expect(pages[0]).toMatchObject({ totalCount: 45, pageCount: 3, currentPage: 1 });
+    expect((await getAllInvoices(4)).invoices).toEqual([]);
+  });
+
+  it("sorts 4- and 5-digit serials numerically and unrecognised numbers last", async () => {
+    for (const no of ["TEST-99", "26AUG_SST_00150", "26XYZ_SST_0001", "26AUG_SST_0151"]) {
+      await createTestInvoice(no, new Date("2026-08-01"));
+    }
+
+    const numbers = (await getAllInvoices()).invoices.map((i) => i.invoiceNo);
+
+    expect(numbers.slice(0, 2)).toEqual(["26AUG_SST_0151", "26AUG_SST_00150"]);
+    expect(numbers).toHaveLength(4);
+  });
+
+  it("searches invoice number and customer name, case-insensitively and literally", async () => {
+    const customer = await prisma.customer.create({ data: { name: "O'Brien & Sons" } });
+    const invoice = await createTestInvoice("26AUG_SST_0001", new Date("2026-08-01"));
+    await prisma.invoice.update({ where: { id: invoice.id }, data: { customerId: customer.id } });
+    await createTestInvoice("26AUG_SST_0002", new Date("2026-08-01"));
+
+    const search = async (q: string) =>
+      (await getAllInvoices(1, q)).invoices.map((i) => i.invoiceNo);
+
+    expect(await search(" o'brien ")).toEqual(["26AUG_SST_0001"]);
+    expect(await search("aug_sst_0002")).toEqual(["26AUG_SST_0002"]);
+    expect(await search("%")).toEqual([]);
+  });
+});
+
 describe("getAllSmallBills", () => {
   it("only returns billType SMALL invoices, excluding commercial ones", async () => {
     await createTestInvoice("26AUG_SST_0001", new Date("2026-08-01")); // billType defaults COMMERCIAL
