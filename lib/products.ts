@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { PRODUCT_DIRECTORY_TAG, DIRECTORY_REVALIDATE_SECONDS } from "@/lib/cache-tags";
 import { round2 } from "@/lib/invoice-math";
 
 const PAGE_SIZE = 20;
@@ -117,10 +119,18 @@ export async function findProductByExactName(name: string, excludeId?: string) {
   });
 }
 
-/** Lightweight full product list for client-side autocomplete — not paginated. */
-export function getProductDirectory() {
-  return prisma.product.findMany({
-    orderBy: { name: "asc" },
-    select: { id: true, reference: true, name: true, price: true },
-  });
-}
+/**
+ * Lightweight full product list for client-side autocomplete — not paginated.
+ * Cached across requests because downloading every row on each form open is
+ * expensive against Neon's monthly network transfer allowance. Any new code
+ * that writes a product must call updateTag(PRODUCT_DIRECTORY_TAG).
+ */
+export const getProductDirectory = unstable_cache(
+  () =>
+    prisma.product.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, reference: true, name: true, price: true },
+    }),
+  ["product-directory"],
+  { tags: [PRODUCT_DIRECTORY_TAG], revalidate: DIRECTORY_REVALIDATE_SECONDS }
+);

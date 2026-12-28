@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { updateTag } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { resetDb } from "@/tests/reset-db";
@@ -168,6 +169,56 @@ describe("createInvoice", () => {
     const invoice2 = await prisma.invoice.findUnique({ where: { id: withoutDate.id } });
     const today = new Date().toISOString().slice(0, 10);
     expect(invoice2?.date.toISOString().slice(0, 10)).toBe(today);
+  });
+});
+
+describe("invoice numbering and cached directories", () => {
+  async function login() {
+    const user = await createTestUser("USER");
+    mockedGetCurrentUser.mockResolvedValue({
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      role: user.role,
+    });
+  }
+
+  it("continues from the highest serial, across gaps and mixed serial widths", async () => {
+    await login();
+    const first = await createInvoice(baseInvoiceInput);
+    if (!first.success) throw new Error("expected success");
+    const prefix = first.invoiceNo.slice(0, -4);
+    await prisma.invoice.createMany({
+      data: [`${prefix}00150`, `${prefix}0099`, `${prefix}VOID`].map((invoiceNo) => ({
+        invoiceNo,
+        subtotal: 0,
+        taxAmount: 0,
+        total: 0,
+      })),
+    });
+
+    const next = await createInvoice(baseInvoiceInput);
+
+    expect(next).toMatchObject({ success: true, invoiceNo: `${prefix}0151` });
+  });
+
+  it("expires cached directories only when a customer or product actually changes", async () => {
+    await login();
+    const customer = await prisma.customer.create({ data: { name: "Repeat Customer" } });
+    const input = {
+      ...baseInvoiceInput,
+      billTo: { ...baseInvoiceInput.billTo, name: "Repeat Customer", customerId: customer.id },
+    };
+
+    await createInvoice(input);
+    expect(vi.mocked(updateTag).mock.calls).toEqual([["product-directory"]]);
+
+    vi.mocked(updateTag).mockClear();
+    await createInvoice(input);
+    expect(updateTag).not.toHaveBeenCalled();
+
+    await createInvoice({ ...input, billTo: { ...input.billTo, address: "New address" } });
+    expect(vi.mocked(updateTag).mock.calls).toEqual([["customer-directory"]]);
   });
 });
 

@@ -1,6 +1,8 @@
 "use server";
 
+import { updateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { CUSTOMER_DIRECTORY_TAG } from "@/lib/cache-tags";
 import { findCustomerByPhone } from "@/lib/customers";
 import { requireUser, requireAdmin } from "@/lib/auth-guard";
 import { tinError, emailError } from "@/lib/validation";
@@ -63,6 +65,7 @@ export async function createCustomer(input: CustomerFormInput): Promise<CreateCu
     },
   });
 
+  updateTag(CUSTOMER_DIRECTORY_TAG);
   return { success: true, id: customer.id };
 }
 
@@ -100,6 +103,7 @@ export async function updateCustomer(
     },
   });
 
+  updateTag(CUSTOMER_DIRECTORY_TAG);
   return { success: true };
 }
 
@@ -109,6 +113,7 @@ export async function deleteCustomer(id: string): Promise<DeleteCustomerResult> 
 
   try {
     await prisma.customer.delete({ where: { id } });
+    updateTag(CUSTOMER_DIRECTORY_TAG);
     return { success: true };
   } catch {
     return { success: false, error: "Could not delete customer." };

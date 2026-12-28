@@ -1,6 +1,8 @@
 "use server";
 
+import { updateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { PRODUCT_DIRECTORY_TAG } from "@/lib/cache-tags";
 import { Prisma } from "@prisma/client";
 import { findProductByExactName } from "@/lib/products";
 import { requireUser, requireAdmin } from "@/lib/auth-guard";
@@ -42,19 +44,12 @@ function validatePrice(price: number): string | null {
  * product was colliding on all 5 retry attempts and throwing outright.
  */
 async function highestExistingProductSerial(): Promise<number> {
-  const existing = await prisma.product.findMany({
-    where: { reference: { startsWith: "P-" } },
-    select: { reference: true },
-  });
-
-  let max = 0;
-  for (const { reference } of existing) {
-    const serial = Number.parseInt(reference.slice(2), 10);
-    if (Number.isFinite(serial) && serial > max) {
-      max = serial;
-    }
-  }
-  return max;
+  // Computed in the database so only one number is sent back, not every reference.
+  const [row] = await prisma.$queryRaw<{ max: number | null }[]>`
+    SELECT MAX(substring("reference" from '^P-([0-9]+)')::numeric)::float8 AS max
+    FROM "Product"
+  `;
+  return row?.max ?? 0;
 }
 
 /**
@@ -78,6 +73,7 @@ export async function createProductWithReference(data: {
       const product = await prisma.product.create({
         data: { reference, name: data.name, price: data.price },
       });
+      updateTag(PRODUCT_DIRECTORY_TAG);
       return { id: product.id, reference: product.reference };
     } catch (error) {
       const isUniqueConflict =
@@ -160,6 +156,7 @@ export async function updateProduct(
 
   try {
     await prisma.product.update({ where: { id }, data: { name, price: input.price } });
+    updateTag(PRODUCT_DIRECTORY_TAG);
     return { success: true };
   } catch {
     return { success: false, error: "Could not update product." };
@@ -172,6 +169,7 @@ export async function deleteProduct(id: string): Promise<DeleteProductResult> {
 
   try {
     await prisma.product.delete({ where: { id } });
+    updateTag(PRODUCT_DIRECTORY_TAG);
     return { success: true };
   } catch {
     return { success: false, error: "Could not delete product." };

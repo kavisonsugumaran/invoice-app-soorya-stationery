@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { CUSTOMER_DIRECTORY_TAG, DIRECTORY_REVALIDATE_SECONDS } from "@/lib/cache-tags";
 import { round2 } from "@/lib/invoice-math";
 
 const PAGE_SIZE = 20;
@@ -117,10 +119,18 @@ export async function findCustomerByPhone(phone: string, excludeId?: string) {
   });
 }
 
-/** Lightweight full customer list for client-side autocomplete — not paginated. */
-export function getCustomerDirectory() {
-  return prisma.customer.findMany({
-    orderBy: { name: "asc" },
-    select: { id: true, name: true, phone: true, address: true, taxId: true },
-  });
-}
+/**
+ * Lightweight full customer list for client-side autocomplete — not paginated.
+ * Cached across requests because downloading every row on each form open is
+ * expensive against Neon's monthly network transfer allowance. Any new code
+ * that writes a customer must call updateTag(CUSTOMER_DIRECTORY_TAG).
+ */
+export const getCustomerDirectory = unstable_cache(
+  () =>
+    prisma.customer.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, phone: true, address: true, taxId: true },
+    }),
+  ["customer-directory"],
+  { tags: [CUSTOMER_DIRECTORY_TAG], revalidate: DIRECTORY_REVALIDATE_SECONDS }
+);

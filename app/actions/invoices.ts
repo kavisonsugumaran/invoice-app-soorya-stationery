@@ -1,7 +1,9 @@
 "use server";
 
+import { updateTag } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { CUSTOMER_DIRECTORY_TAG } from "@/lib/cache-tags";
 import { Prisma, type InvoiceStatus } from "@prisma/client";
 import { computeInvoiceTotals, computeLineTotal } from "@/lib/invoice-math";
 import { findProductByExactName } from "@/lib/products";
@@ -81,19 +83,15 @@ function invoiceYearMonthPrefix(): string {
  * once anything (like the temporary Aug 2026 floor) deliberately introduces one.
  */
 async function highestExistingSerial(prefix: string): Promise<number> {
-  const existing = await prisma.invoice.findMany({
-    where: { invoiceNo: { startsWith: prefix } },
-    select: { invoiceNo: true },
-  });
-
-  let max = 0;
-  for (const { invoiceNo } of existing) {
-    const serial = Number.parseInt(invoiceNo.slice(prefix.length), 10);
-    if (Number.isFinite(serial) && serial > max) {
-      max = serial;
-    }
-  }
-  return max;
+  // Computed in the database so only one number is sent back, not every invoiceNo.
+  const [row] = await prisma.$queryRaw<{ max: number | null }[]>`
+    SELECT MAX(
+      substring(substr("invoiceNo", ${prefix.length + 1}::int) from '^[0-9]+')::numeric
+    )::float8 AS max
+    FROM "Invoice"
+    WHERE starts_with("invoiceNo", ${prefix})
+  `;
+  return row?.max ?? 0;
 }
 
 // Small bills (blank 5.5in x 5.5in stock on the Jollymark printer, not the
@@ -112,19 +110,14 @@ const SMALL_BILL_SERIAL_DIGITS = 3; // E001..E999, then E1000, E1001, ... — pa
  * with "E" can never be mistaken for a small-bill serial.
  */
 async function highestExistingSmallBillSerial(): Promise<number> {
-  const existing = await prisma.invoice.findMany({
-    where: { billType: "SMALL", invoiceNo: { startsWith: SMALL_BILL_PREFIX } },
-    select: { invoiceNo: true },
-  });
-
-  let max = 0;
-  for (const { invoiceNo } of existing) {
-    const serial = Number.parseInt(invoiceNo.slice(SMALL_BILL_PREFIX.length), 10);
-    if (Number.isFinite(serial) && serial > max) {
-      max = serial;
-    }
-  }
-  return max;
+  const [row] = await prisma.$queryRaw<{ max: number | null }[]>`
+    SELECT MAX(
+      substring(substr("invoiceNo", ${SMALL_BILL_PREFIX.length + 1}::int) from '^[0-9]+')::numeric
+    )::float8 AS max
+    FROM "Invoice"
+    WHERE "billType" = 'SMALL' AND starts_with("invoiceNo", ${SMALL_BILL_PREFIX})
+  `;
+  return row?.max ?? 0;
 }
 
 function formatSmallBillNo(sequence: number): string {
@@ -208,10 +201,20 @@ async function upsertCustomer(billTo: BillToInput) {
   // whatever the form currently holds (the user may have edited fields after selecting).
   if (billTo.customerId) {
     try {
-      return await prisma.customer.update({
+      const previous = await prisma.customer.findUnique({ where: { id: billTo.customerId } });
+      const updated = await prisma.customer.update({
         where: { id: billTo.customerId },
         data: { name, phone: phone || null, address: address || null, taxId: taxId || null },
       });
+      // Most repeat invoices change nothing here — only drop the cached
+      // directory when they do, or every invoice would force a full refetch.
+      const changed =
+        previous?.name !== updated.name ||
+        previous.phone !== updated.phone ||
+        previous.address !== updated.address ||
+        previous.taxId !== updated.taxId;
+      if (changed) updateTag(CUSTOMER_DIRECTORY_TAG);
+      return updated;
     } catch (error) {
       const notFound =
         error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025";
@@ -240,7 +243,7 @@ async function upsertCustomer(billTo: BillToInput) {
         (address && address !== existing.address) ||
         (taxId && taxId !== existing.taxId);
       if (needsUpdate) {
-        return prisma.customer.update({
+        const updated = await prisma.customer.update({
           where: { id: existing.id },
           data: {
             name,
@@ -248,14 +251,18 @@ async function upsertCustomer(billTo: BillToInput) {
             taxId: taxId || existing.taxId,
           },
         });
+        updateTag(CUSTOMER_DIRECTORY_TAG);
+        return updated;
       }
       return existing;
     }
   }
 
-  return prisma.customer.create({
+  const created = await prisma.customer.create({
     data: { name, phone: phone || null, address: address || null, taxId: taxId || null },
   });
+  updateTag(CUSTOMER_DIRECTORY_TAG);
+  return created;
 }
 
 /**
