@@ -3,7 +3,7 @@
 import { Printer } from "lucide-react";
 import { computeLineTotal, splitRupeesCents } from "@/lib/invoice-math";
 import { formatInvoiceDate } from "@/lib/date-format";
-import { SMALL_BILL_ITEMS_PER_PAGE } from "@/lib/small-bill";
+import { SMALL_BILL_ITEMS_PER_PAGE, smallBillPadding } from "@/lib/small-bill";
 
 type BusinessInfo = {
   businessName: string;
@@ -36,8 +36,6 @@ type SmallBillPrintProps = {
 };
 
 const PAGE_SIZE_IN = 5.5;
-const BASE_MARGIN_TOP_MM = 4;
-const BASE_MARGIN_SIDE_MM = 6;
 // The reference pad always shows this many ruled rows regardless of how
 // many are actually filled in — a fixed pre-printed grid, not one sized to
 // the day's items. SMALL_BILL_ITEMS_PER_PAGE (shared with
@@ -49,12 +47,10 @@ const BASE_MARGIN_SIDE_MM = 6;
 // invoices instead), but an existing bill edited to grow past the limit
 // still needs to render sanely rather than overflow one physical page, so
 // the pages.map() below stays as a fallback.
-// 13 rows plus the header/M's-Date block genuinely overflowed the padded
-// 5.5in box (confirmed against a real printout) — 10 leaves real headroom
-// instead of a margin so tight it broke on ordinary font rendering. Raised
-// back toward that after trimming the top/bottom margin (8mm -> 4mm) freed
-// up enough space for a couple more rows without reintroducing the overflow
-// — verify against a real printout before pushing this further.
+// Rows are kept short (py-0.5) so 12 of them leave spare height on the sheet:
+// a real printout landed about 9mm low, which pushed the bill number and
+// total onto the next sheet, and long item names need room to wrap. Verify
+// against a real printout before adding rows or height.
 const ITEMS_PER_PAGE = SMALL_BILL_ITEMS_PER_PAGE;
 
 /** Splits items into pages of at most `perPage`, always returning at least one (possibly empty) page. */
@@ -77,8 +73,6 @@ export default function SmallBillPrint({
   showControls = true,
 }: SmallBillPrintProps) {
   const billDate = date ?? new Date();
-  const marginTopMm = BASE_MARGIN_TOP_MM + calibration.smallBillOffsetYMm;
-  const marginLeftMm = BASE_MARGIN_SIDE_MM + calibration.smallBillOffsetXMm;
   const pages = paginateSmallBillItems(items, ITEMS_PER_PAGE);
 
   return (
@@ -133,13 +127,18 @@ export default function SmallBillPrint({
                   content) so a short bill still shows/prints as a full
                   5.5x5.5in sheet, matching the reference pad — mx-auto
                   centers it on screen when the surrounding container is
-                  wider than the page itself. */}
+                  wider than the page itself. Prints in solid black (text
+                  here, row rules below): a dot-matrix printer has one ribbon
+                  color, so blue or gray would come out as faint dots. */}
               <div
-                className="small-bill-document mx-auto flex flex-col rounded-md border bg-white text-[#004EA3] print:mx-0 print:rounded-none print:border-0 print:shadow-none"
+                className="small-bill-document mx-auto flex flex-col rounded-md border bg-white text-[#004EA3] print:mx-0 print:text-black print:rounded-none print:border-0 print:shadow-none"
                 style={{
                   width: `${PAGE_SIZE_IN}in`,
                   height: `${PAGE_SIZE_IN}in`,
-                  padding: `${marginTopMm}mm ${marginLeftMm}mm`,
+                  padding: smallBillPadding(
+                    calibration.smallBillOffsetXMm,
+                    calibration.smallBillOffsetYMm
+                  ),
                   // Without this, `height` sets the content box only —
                   // padding and border get added on top, making the real
                   // rendered box taller than 5.5in and pushing the bottom
@@ -197,33 +196,33 @@ export default function SmallBillPrint({
                 <table className="w-full border-collapse border border-black text-xs">
                   <thead>
                     <tr className="border-b border-black">
-                      <th className="border-r border-black px-1 py-1 text-left font-bold">Qty</th>
-                      <th className="border-r border-black px-1 py-1 text-left font-bold">
+                      <th className="w-10 border-r border-black px-1 py-0.5 text-left font-bold">Qty</th>
+                      <th className="border-r border-black px-1 py-0.5 text-left font-bold">
                         Description
                       </th>
-                      <th className="border-r border-black px-1 py-1 text-right font-bold">
+                      <th className="w-16 border-r border-black px-1 py-0.5 text-right font-bold">
                         Rate
                       </th>
-                      <th className="border-r border-black px-1 py-1 text-right font-bold">
+                      <th className="w-16 border-r border-black px-1 py-0.5 text-right font-bold">
                         Rs.
                       </th>
-                      <th className="px-1 py-1 text-right font-bold">Cts.</th>
+                      <th className="w-8 px-1 py-0.5 text-right font-bold">Cts.</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pageItems.map((item, index) => {
                       const { rupees, cents } = splitRupeesCents(computeLineTotal(item));
                       return (
-                        <tr key={index} className="break-inside-avoid border-b border-black/40">
-                          <td className="border-r border-black px-1 py-1">{item.quantity}</td>
-                          <td className="border-r border-black px-1 py-1">
+                        <tr key={index} className="break-inside-avoid border-b border-black/40 print:border-black">
+                          <td className="border-r border-black px-1 py-0.5">{item.quantity}</td>
+                          <td className="border-r border-black px-1 py-0.5">
                             {item.name || "Item name"}
                           </td>
-                          <td className="border-r border-black px-1 py-1 text-right">
+                          <td className="border-r border-black px-1 py-0.5 text-right">
                             {item.price.toFixed(2)}
                           </td>
-                          <td className="border-r border-black px-1 py-1 text-right">{rupees}</td>
-                          <td className="px-1 py-1 text-right">{cents}</td>
+                          <td className="border-r border-black px-1 py-0.5 text-right">{rupees}</td>
+                          <td className="px-1 py-0.5 text-right">{cents}</td>
                         </tr>
                       );
                     })}
@@ -234,23 +233,21 @@ export default function SmallBillPrint({
                     {Array.from({
                       length: Math.max(0, ITEMS_PER_PAGE - pageItems.length),
                     }).map((_, i) => (
-                      <tr key={`blank-${i}`} className="border-b border-black/40">
-                        <td className="border-r border-black px-1 py-1">&nbsp;</td>
-                        <td className="border-r border-black px-1 py-1">&nbsp;</td>
-                        <td className="border-r border-black px-1 py-1 text-right">&nbsp;</td>
-                        <td className="border-r border-black px-1 py-1 text-right">&nbsp;</td>
-                        <td className="px-1 py-1 text-right">&nbsp;</td>
+                      <tr key={`blank-${i}`} className="border-b border-black/40 print:border-black">
+                        <td className="border-r border-black px-1 py-0.5">&nbsp;</td>
+                        <td className="border-r border-black px-1 py-0.5">&nbsp;</td>
+                        <td className="border-r border-black px-1 py-0.5 text-right">&nbsp;</td>
+                        <td className="border-r border-black px-1 py-0.5 text-right">&nbsp;</td>
+                        <td className="px-1 py-0.5 text-right">&nbsp;</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
 
-                {/* Bottom row: bill number + this page's own total. mt-auto
-                    pins it to the bottom of the fixed-height document box
-                    regardless of exactly how tall the (blank-row-padded)
-                    table ends up — a safety net alongside ITEMS_PER_PAGE
-                    rather than relying on that count alone. */}
-                <div className="mt-auto flex items-center justify-between border-t-2 border-black pt-1.5 text-xs">
+                {/* Bottom row: bill number + this page's own total. Follows the
+                    table directly instead of being pinned to the sheet's
+                    bottom edge, where paper sitting slightly low cut it off. */}
+                <div className="mt-2 flex items-center justify-between border-t-2 border-black pt-1.5 text-xs">
                   <span className="font-bold">No. {invoiceNo || "(assigned on save)"}</span>
                   <div className="flex items-center gap-2 font-bold">
                     <span>TOTAL</span>

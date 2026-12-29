@@ -11,3 +11,32 @@
  * same customer, not a continuation.
  */
 export const SMALL_BILL_ITEMS_PER_PAGE = 12;
+
+/**
+ * Blank space around a small bill's content on its 5.5in sheet, before
+ * calibration. The 5.5in width INCLUDES the two 0.5in tractor-hole strips
+ * (measured from a real printout), so only 4.5in between the perforations is
+ * usable: 17mm clears a 12.7mm strip with about 4mm to spare for paper that
+ * sits slightly off.
+ */
+export const SMALL_BILL_MARGIN_X_MM = 17;
+export const SMALL_BILL_MARGIN_Y_MM = 8;
+
+/** Largest calibration offset either way. Must not exceed the matching margin above. */
+export const SMALL_BILL_MAX_OFFSET_X_MM = 10;
+export const SMALL_BILL_MAX_OFFSET_Y_MM = 8;
+
+/**
+ * Page padding that shifts the bill by the calibration offsets without
+ * resizing it: whatever is added to one side comes off the opposite one.
+ */
+export function smallBillPadding(offsetXMm: number, offsetYMm: number): string {
+  const cap = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
+  const x = cap(offsetXMm, SMALL_BILL_MAX_OFFSET_X_MM);
+  const y = cap(offsetYMm, SMALL_BILL_MAX_OFFSET_Y_MM);
+  const top = SMALL_BILL_MARGIN_Y_MM + y;
+  const right = SMALL_BILL_MARGIN_X_MM - x;
+  const bottom = SMALL_BILL_MARGIN_Y_MM - y;
+  const left = SMALL_BILL_MARGIN_X_MM + x;
+  return `${top}mm ${right}mm ${bottom}mm ${left}mm`;
+}

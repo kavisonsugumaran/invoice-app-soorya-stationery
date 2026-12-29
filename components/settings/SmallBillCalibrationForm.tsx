@@ -6,6 +6,7 @@ import {
   updateSmallBillCalibration,
   type SmallBillCalibrationInput,
 } from "@/app/actions/settings";
+import { SMALL_BILL_MAX_OFFSET_X_MM, SMALL_BILL_MAX_OFFSET_Y_MM } from "@/lib/small-bill";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -55,8 +56,9 @@ export default function SmallBillCalibrationForm({
         <p className="mt-1 text-sm text-muted-foreground">
           Small bills print onto blank 5.5in x 5.5in stock on the Jollymark printer — a much
           simpler setup than the dot-matrix stationery, since nothing is pre-printed. If the
-          printed bill sits a little off-center on the physical paper, nudge these two values (a
-          flat page-margin adjustment) and print again.
+          printed bill sits a little off-center on the physical paper, nudge these two values
+          and print again. X moves the bill right, Y moves it down; use negative values for left
+          and up. The bill stays the same size.
         </p>
       </div>
 
@@ -66,6 +68,8 @@ export default function SmallBillCalibrationForm({
           <input
             type="number"
             step="0.5"
+            min={-SMALL_BILL_MAX_OFFSET_X_MM}
+            max={SMALL_BILL_MAX_OFFSET_X_MM}
             value={offsetX}
             onChange={(e) => setOffsetX(e.target.valueAsNumber || 0)}
             className="rounded-md border border-border bg-transparent px-3 py-2"
@@ -76,6 +80,8 @@ export default function SmallBillCalibrationForm({
           <input
             type="number"
             step="0.5"
+            min={-SMALL_BILL_MAX_OFFSET_Y_MM}
+            max={SMALL_BILL_MAX_OFFSET_Y_MM}
             value={offsetY}
             onChange={(e) => setOffsetY(e.target.valueAsNumber || 0)}
             className="rounded-md border border-border bg-transparent px-3 py-2"
