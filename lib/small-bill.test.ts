@@ -3,18 +3,18 @@ import { smallBillPadding } from "./small-bill";
 
 describe("smallBillPadding", () => {
   it("uses the base margins when uncalibrated", () => {
-    expect(smallBillPadding(0, 0)).toBe("4mm 6mm 4mm 6mm");
+    expect(smallBillPadding(0, 0)).toBe("8mm 17mm 8mm 17mm");
   });
 
   it("shifts right/down without changing the content size", () => {
-    expect(smallBillPadding(2, 1.5)).toBe("5.5mm 4mm 2.5mm 8mm");
+    expect(smallBillPadding(2, 1.5)).toBe("9.5mm 15mm 6.5mm 19mm");
   });
 
   it("shifts left/up for negative offsets", () => {
-    expect(smallBillPadding(-2, -1)).toBe("3mm 8mm 5mm 4mm");
+    expect(smallBillPadding(-2, -1)).toBe("7mm 19mm 9mm 15mm");
   });
 
-  it("caps offsets at the available margin", () => {
-    expect(smallBillPadding(50, -50)).toBe("0mm 0mm 8mm 12mm");
+  it("caps offsets at the allowed maximum", () => {
+    expect(smallBillPadding(50, -50)).toBe("0mm 7mm 16mm 27mm");
   });
 });

@@ -6,7 +6,7 @@ import {
   updateSmallBillCalibration,
   type SmallBillCalibrationInput,
 } from "@/app/actions/settings";
-import { SMALL_BILL_MARGIN_X_MM, SMALL_BILL_MARGIN_Y_MM } from "@/lib/small-bill";
+import { SMALL_BILL_MAX_OFFSET_X_MM, SMALL_BILL_MAX_OFFSET_Y_MM } from "@/lib/small-bill";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -68,8 +68,8 @@ export default function SmallBillCalibrationForm({
           <input
             type="number"
             step="0.5"
-            min={-SMALL_BILL_MARGIN_X_MM}
-            max={SMALL_BILL_MARGIN_X_MM}
+            min={-SMALL_BILL_MAX_OFFSET_X_MM}
+            max={SMALL_BILL_MAX_OFFSET_X_MM}
             value={offsetX}
             onChange={(e) => setOffsetX(e.target.valueAsNumber || 0)}
             className="rounded-md border border-border bg-transparent px-3 py-2"
@@ -80,8 +80,8 @@ export default function SmallBillCalibrationForm({
           <input
             type="number"
             step="0.5"
-            min={-SMALL_BILL_MARGIN_Y_MM}
-            max={SMALL_BILL_MARGIN_Y_MM}
+            min={-SMALL_BILL_MAX_OFFSET_Y_MM}
+            max={SMALL_BILL_MAX_OFFSET_Y_MM}
             value={offsetY}
             onChange={(e) => setOffsetY(e.target.valueAsNumber || 0)}
             className="rounded-md border border-border bg-transparent px-3 py-2"
